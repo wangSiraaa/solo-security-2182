@@ -251,6 +251,7 @@ class IntakeDesk:
         authorized_by: str,
         reason: str,
         replace_page_ranges: Optional[List[str]] = None,
+        revoke_page_ranges: Optional[List[str]] = None,
         add_permissions: Optional[List[str]] = None,
         revoke_permissions: Optional[List[str]] = None,
         readable_blocks_add: Optional[List[str]] = None,
@@ -262,12 +263,15 @@ class IntakeDesk:
             raise IntakeError("cannot amend scope before intake")
         if replace_page_ranges is not None:
             expand_page_ranges(replace_page_ranges)
+        if revoke_page_ranges is not None:
+            expand_page_ranges(revoke_page_ranges)
         payload = {
             "case_id": intake["payload"]["handoff"]["case_id"],
             "target_investigator": target_investigator,
             "authorized_by": authorized_by,
             "reason": reason,
             "replace_page_ranges": replace_page_ranges,
+            "revoke_page_ranges": revoke_page_ranges,
             "add_permissions": add_permissions or [],
             "revoke_permissions": revoke_permissions or [],
             "readable_blocks_add": readable_blocks_add or [],

@@ -68,6 +68,7 @@ class EffectiveGrant:
     permissions: Set[str] = field(default_factory=set)
     offsite_physical_verification: bool = False
     raw_blocks_released: bool = False
+    revoked_pages: Set[str] = field(default_factory=set)
     amendment_ids: List[str] = field(default_factory=list)
 
     def can(self, permission: str) -> bool:
@@ -77,6 +78,8 @@ class EffectiveGrant:
         return self.all_blocks or block_id in self.readable_blocks
 
     def page_allowed(self, page_id: str) -> bool:
+        if page_id in self.revoked_pages:
+            return False
         if self.page_ranges is None:
             return True
         return page_id in set(expand_page_ranges(self.page_ranges))
@@ -98,6 +101,7 @@ class EffectiveGrant:
             "all_blocks": self.all_blocks,
             "page_ranges": self.page_ranges,
             "page_scope_expanded": sorted(self.page_set() or []),
+            "revoked_pages": sorted(self.revoked_pages),
             "permissions": sorted(self.permissions),
             "offsite_physical_verification": self.offsite_physical_verification,
             "raw_blocks_released": self.raw_blocks_released,
@@ -148,6 +152,8 @@ def apply_amendments(
             continue
         if payload.get("replace_page_ranges") is not None:
             grant.page_ranges = list(payload["replace_page_ranges"])
+        for token in payload.get("revoke_page_ranges", []) or []:
+            grant.revoked_pages.update(expand_page_ranges([token]))
         if payload.get("readable_blocks_add"):
             grant.readable_blocks.update(payload["readable_blocks_add"])
         if payload.get("all_blocks") is True:

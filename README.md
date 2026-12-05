@@ -7,6 +7,7 @@
 - `forensic_desk/ledger.py`：两端共用的只追加、哈希链记录簿。结论只新增，不覆盖。
 - `forensic_desk/station.py`：第三方离线复核写保护阅盘台。
 - `forensic_desk/cow.py`：每名调查员独立的一次性写时复制层。
+- `forensic_desk/course.py`：班务台。把接盘卷组织成练习课，管练习副本签发、实践席、收件回条、已交进度与课程回执。
 - `forensic_desk/server.py`：可选的本地 JSON HTTP 两端接口。
 
 ## 先回答核心问题
@@ -27,6 +28,7 @@
 ```bash
 python3 -m unittest discover -s tests -v
 python3 examples/run_story.py
+python3 examples/run_course_story.py
 ```
 
 测试覆盖：
@@ -36,6 +38,8 @@ python3 examples/run_story.py
 3. 另一卷中先证明原始行存在，再为调查员首次写入补唯一来源记录。
 4. 页范围收窄后，同一块/同一证据不交出邻页文本；旧台账记录也不保存可泄漏的页正文。
 5. Alice/Bob 各自 COW 目录互不可见，写入不进原件。
+6. 班务台：按收件回条核对可续练范围、共用草稿不算每人证明、单任务页更正、已交教务处不可改标签、
+   两种服务都拒绝被撤页、实践席按证据排序、整组冻结与重新授权、借课单入口三闸、回执独立核验。
 
 示例盘已生成在 `disks/`：
 
@@ -97,6 +101,38 @@ work/<investigator>/layer.json
 
 此模式默认不给 `read_raw_content` / `export_raw_blocks`，因此不向调查员交出原始块正文，也不承诺异地复验盘的物理布局；物理哈希核验结果会明确给出
 `offsite_physical_reverification=false`。
+
+## 班务台：练习副本、实践席与课程回执
+
+`forensic_desk/course.py` 把一次接盘的卷宗组织成一堂有范围限制的**练习课**。它复用上面的
+受理/阅卷端作为来源，另建一条只追加的班务台账，回答“每个学员的练习任务能继续到什么程度、
+实践席最终给了谁、已交进度如何处理”。核心不变量：
+
+- **按人回条，不靠共用草稿。** 任务能否越过某格取决于：(a) 该页仍有生效许可；(b) 该页属于
+  *该学员实际签收的已发出副本*（收件回条摘要）。两名学员复用同一段草稿会被识别，不能当作
+  每人的真实获准页。
+- **一次源页更正只让引用它的人失去依据。** `withdraw_page_reference(scope="task")`
+  只作用于引用该页的任务；其他同学无需重来，但每次续练都留下可查的环境与已交进度。
+  修订后以 `reauthorize_page_reference` 补新版许可，原回条与已交进度保持原样，不被改写。
+- **已交教务处不能改标签。** 已经交给教务处的练习不能仅凭改目录就变成“另一名学员的最新成果”；
+  `reissue_handout` 是全新的任务而非改名。
+- **被撤的页两种服务都不得再提供。** 全局撤页后 COW 与写保护阅盘台都返回 `REVOKED`，新签发的
+  版本也不会再放出该页。
+- **单一实践席按证据排序。** 证明齐全且在课的同学优先；已登记的补课学员只能在该格、且排在他们之后
+  使用。`who_got_the_seat()` 给出实际获得席位的顺序。
+- **整组环境承诺。** `freeze_cohort` 冻结一批人于同一环境；若发现某页当初缺必要许可，
+  `freeze_missing_permission` 会使整组暂时不能继续，必须 `regrant_whole_environment` 后才恢复。
+- **借课单入口三闸。** 新材料、有效教师签发、可用实践席齐备时才从入口真正发课；把材料换成未经
+  许可的工作层，或仅撤回教师签发权，两者各自都会阻止实际发课（`reattempt_issue_from_entrance`）。
+- **证明只给本班处理人。** `release_proof` 仅当收件人是 `class_processor` 时放行。
+
+```bash
+python3 examples/run_course_story.py        # 完整班务故事
+python3 -m forensic_desk course --help      # 班务 CLI（open-source/issue-handout/seat-*/freeze-* 等）
+```
+
+`issue_course_receipt` 生成的课程回执带已发出副本摘要、回条摘要、席位与已交状态、台账引用和
+`ledger_head`；第三方用 `verify_course_receipt` 重算摘要并核对引用即可独立复核。
 
 ## 哪些请求必须补授权
 
